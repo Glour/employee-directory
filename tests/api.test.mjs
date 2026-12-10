@@ -16,10 +16,10 @@ async function start(path, run) {
   await once(server, 'listening');
   const url = `http://127.0.0.1:${server.address().port}/api`;
 
-  function request(path, { method = 'GET', body, cookie } = {}) {
+  function request(path, { method = 'GET', body, cookie, contentType = 'application/json' } = {}) {
     const headers = {};
     if (cookie) headers.Cookie = cookie;
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (body !== undefined) headers['Content-Type'] = contentType;
     return fetch(url + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   }
 
@@ -46,7 +46,11 @@ test('requires a valid session, hashes passwords and revokes sessions on logout'
     assert.equal((await request('/employees')).status, 401);
     assert.equal((await request('/employees', { method: 'POST', body: employee })).status, 401);
     assert.equal((await request('/auth/register', { method: 'POST', body: { ...account, password: 'short' } })).status, 400);
+    assert.equal((await request('/auth/register', { method: 'POST', body: { ...account, email: 'alex\0@example.test' } })).status, 400);
     assert.equal((await request('/auth/register', { method: 'POST' })).status, 415);
+    assert.equal((await request('/auth/register', {
+      method: 'POST', body: account, contentType: 'application/json; charset=iso-8859-1',
+    })).status, 415);
 
     const cookie = await register(request, { ...account, email: 'Alex@Example.Test' });
     assert.match(db.prepare('SELECT password_hash FROM users').get().password_hash, /^[a-f0-9]{32}:[a-f0-9]{128}$/);
@@ -70,7 +74,13 @@ test('adds validated employees and combines Cyrillic search with a department fi
   await start(':memory:', async ({ request }) => {
     const cookie = await register(request);
     assert.equal((await (await request('/employees', { cookie })).json()).employees.length, 5);
-    for (const invalid of [{ ...employee, fullName: '  ' }, { ...employee, position: 5 }, { ...employee, department: 'я'.repeat(121) }]) {
+    const invalidEmployees = [
+      { ...employee, fullName: '  ' },
+      { ...employee, position: 5 },
+      { ...employee, department: 'я'.repeat(121) },
+      { ...employee, fullName: 'Алёна\0Лебедева' },
+    ];
+    for (const invalid of invalidEmployees) {
       assert.equal((await request('/employees', { method: 'POST', body: invalid, cookie })).status, 400);
     }
     const add = await request('/employees', { method: 'POST', body: { ...employee, position: ` ${employee.position} ` }, cookie });
@@ -84,6 +94,7 @@ test('adds validated employees and combines Cyrillic search with a department fi
     filters.set('department', 'Разработка');
     assert.deepEqual((await (await request(`/employees?${filters}`, { cookie })).json()).employees, []);
     assert.deepEqual((await (await request('/employees?q=%25', { cookie })).json()).employees, []);
+    assert.equal((await request('/employees?q=%00', { cookie })).status, 400);
   });
 });
 

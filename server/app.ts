@@ -6,17 +6,22 @@ import { fold } from './database.js';
 
 type Credentials = { email: string; password: string };
 type User = { id: number; email: string };
+const maxFieldLength = 120;
 
 function credentials(body: Partial<Credentials> | undefined): Credentials | null {
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body?.password === 'string' ? body.password : '';
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  if (email.length > 254 || email.includes('\0') || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
   if (password.length < 8 || password.length > 128) return null;
   return { email, password };
 }
 
-function field(value: unknown, limit: number) {
-  return typeof value === 'string' ? value.trim().normalize('NFC').slice(0, limit + 1) : '';
+function field(value: unknown) {
+  return typeof value === 'string' ? value.trim().normalize('NFC') : '';
+}
+
+function invalidField(value: string) {
+  return value.length > maxFieldLength || value.includes('\0');
 }
 
 function cookieOptions(req: Request): CookieOptions {
@@ -118,10 +123,10 @@ export function createApp(db: DatabaseSync, clientDirectory?: string) {
   const insertEmployee = db.prepare('INSERT INTO employees (full_name, position, department) VALUES (?, ?, ?)');
 
   app.get('/api/employees', requireUser, (req, res) => {
-    const query = field(req.query.q, 120);
-    const department = field(req.query.department, 120);
-    if (query.length > 120 || department.length > 120) {
-      res.status(400).json({ error: 'Поиск и фильтр принимают до 120 символов.' });
+    const query = field(req.query.q);
+    const department = field(req.query.department);
+    if (invalidField(query) || invalidField(department)) {
+      res.status(400).json({ error: 'Некорректный запрос поиска. Допустимо до 120 символов.' });
       return;
     }
     res.json({
@@ -131,11 +136,13 @@ export function createApp(db: DatabaseSync, clientDirectory?: string) {
   });
 
   app.post('/api/employees', requireUser, jsonOnly, (req, res) => {
-    const fullName = field(req.body?.fullName, 120);
-    const position = field(req.body?.position, 120);
-    const department = field(req.body?.department, 120);
-    if ([fullName, position, department].some((value) => value.length === 0 || value.length > 120)) {
-      res.status(400).json({ error: 'Заполните ФИО, должность и отдел. Максимум 120 символов в каждом поле.' });
+    const fullName = field(req.body?.fullName);
+    const position = field(req.body?.position);
+    const department = field(req.body?.department);
+    if ([fullName, position, department].some((value) => !value || invalidField(value))) {
+      res.status(400).json({
+        error: 'Заполните ФИО, должность и отдел обычным текстом. Максимум 120 символов в каждом поле.',
+      });
       return;
     }
     const result = insertEmployee.run(fullName, position, department);
@@ -147,6 +154,9 @@ export function createApp(db: DatabaseSync, clientDirectory?: string) {
 
   const handleError: ErrorRequestHandler = (error, _req, res, next) => {
     if (res.headersSent) return next(error);
+    if (error.status === 415) {
+      return res.status(415).json({ error: 'Используйте JSON в кодировке UTF-8.' });
+    }
     if (error.status === 400 || error.status === 413) {
       return res.status(error.status).json({ error: error.status === 413 ? 'Запрос слишком большой.' : 'Некорректный запрос.' });
     }
