@@ -10,6 +10,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [lastEmail, setLastEmail] = useState('');
   const [error, setError] = useState('');
   const onSessionEnd = useCallback(() => setUser(null), []);
 
@@ -35,6 +36,7 @@ function App() {
     setError('');
     try {
       await api('/auth/logout', { method: 'POST', body: '{}' });
+      setLastEmail(user?.email ?? '');
       onSessionEnd();
     } catch (error) {
       setError(errorMessage(error));
@@ -54,7 +56,7 @@ function App() {
       <button type="button" className="button secondary" onClick={() => setRefresh((value) => value + 1)}>Повторить</button>
     </section></main>;
   }
-  return <AuthForm onLogin={setUser} />;
+  return <AuthForm initialEmail={lastEmail} onLogin={setUser} />;
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

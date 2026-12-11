@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, errorMessage, type Employee } from './api';
 import { EmployeeForm, EmployeeProfile } from './EmployeeDialogs';
-import { Avatar, Brand } from './Identity';
-import { Icon } from './Icon';
+import { Avatar, Brand, DepartmentBadge, DepartmentIcon } from './Identity';
+import { EmptyDirectoryIllustration, Icon } from './Icon';
 
 type DepartmentStat = { department: string; count: number };
 type DirectoryData = { employees: Employee[]; departments: string[]; departmentStats: DepartmentStat[] };
@@ -28,6 +28,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const profile = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const departmentNav = useRef<HTMLElement>(null);
   const total = data.departmentStats.reduce((sum, item) => sum + item.count, 0);
   const filtersActive = Boolean(query || department);
   const haveStats = data.departments.length > 0 || (!pending && !error);
@@ -64,7 +65,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
 
   function employeeAdded() {
     setQuery('');
-    setDepartment('');
+    selectDepartment('');
     setRefresh((value) => value + 1);
     setNotice('Сотрудник добавлен.');
   }
@@ -72,6 +73,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
   function selectDepartment(value: string) {
     setDepartment(value);
     setNotice('');
+    if (!value) departmentNav.current?.scrollTo({ left: 0 });
   }
 
   function clearFilters() {
@@ -106,7 +108,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
             <h1 id="page-title">Список сотрудников</h1>
             {haveStats && <dl className="directory-stats">
               <div><dt><Icon name="people" size={16} />Сотрудники</dt><dd>{total}</dd></div>
-              <div><dt><Icon name="grid" size={15} />Отделы</dt><dd>{data.departments.length}</dd></div>
+              <div><dt><Icon name="departments" size={16} />Отделы</dt><dd>{data.departments.length}</dd></div>
             </dl>}
           </div>
           <EmployeeForm departments={data.departments} onAdded={employeeAdded} onSessionEnd={onSessionEnd} />
@@ -119,24 +121,24 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
               <Icon name="search" size={18} />
               <input ref={search} type="search" value={query} maxLength={120} autoComplete="off" placeholder="Поиск по ФИО"
                 aria-keyshortcuts="Control+k Meta+k" onChange={(event) => { setQuery(event.target.value); setNotice(''); }} />
-              {!query && <kbd aria-hidden="true">⌘ / Ctrl K</kbd>}
+              {!query && <kbd aria-hidden="true"><Icon name="command" size={12} /> / Ctrl K</kbd>}
             </label>
             <div className="toolbar-actions">
-              {filtersActive && <button className="button ghost" type="button" onClick={clearFilters}>Сбросить</button>}
+              {filtersActive && <button className="button ghost" type="button" onClick={clearFilters}><Icon name="reset" size={15} />Сбросить</button>}
               <div className="view-toggle" data-view={view} role="group" aria-label="Вид справочника">
                 <button type="button" aria-label="Список" aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="rows" size={17} /></button>
                 <button type="button" aria-label="Карточки" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><Icon name="grid" size={16} /></button>
               </div>
             </div>
           </div>
-          <nav className="department-nav" aria-label="Фильтр по отделам">
+          <nav ref={departmentNav} className="department-nav" aria-label="Фильтр по отделам">
             <button type="button" aria-pressed={!department} onClick={() => selectDepartment('')}>
-              Все отделы <span className="filter-count">{total}</span>
+              <Icon name="departments" size={15} />Все отделы <span className="filter-count">{total}</span>
             </button>
             {data.departmentStats.map((item) => (
               <button type="button" key={item.department} aria-pressed={department === item.department}
                 onClick={() => selectDepartment(item.department)}>
-                {item.department} <span className="filter-count">{item.count}</span>
+                <DepartmentIcon name={item.department} />{item.department} <span className="filter-count">{item.count}</span>
               </button>
             ))}
           </nav>
@@ -150,7 +152,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
               <div className="results" key={`${view}:${data.appliedDepartment}`} aria-busy={pending}>
                 {!pending && !data.employees.length ? (
                   <div className="list-message">
-                    <span className="empty-mark"><Icon name="search" size={21} /></span>
+                    <EmptyDirectoryIllustration />
                     <strong>Сотрудники не найдены.</strong><p>Попробуйте изменить запрос или выбрать другой отдел.</p>
                   </div>
                 ) : view === 'list' ? (
@@ -166,7 +168,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
                             </button>
                           </th>
                           <td className="employee-position" role="cell">{employee.position}</td>
-                          <td className="employee-department" role="cell"><span className="department">{employee.department}</span></td>
+                          <td className="employee-department" role="cell"><DepartmentBadge name={employee.department} /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -178,7 +180,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
                         <span className="employee-card-head"><Avatar name={employee.fullName} large /><Icon name="arrow" size={18} /></span>
                         <strong>{employee.fullName}</strong>
                         <span>{employee.position}</span>
-                        <span className="department">{employee.department}</span>
+                        <DepartmentBadge name={employee.department} />
                       </button>
                     ))}
                   </div>

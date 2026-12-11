@@ -1,7 +1,27 @@
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react';
 import { api, ApiError, errorMessage, type Employee } from './api';
-import { Avatar } from './Identity';
+import { Avatar, DepartmentBadge, DepartmentIcon } from './Identity';
 import { Icon } from './Icon';
+
+function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const { left, top, right, bottom } = event.currentTarget.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
+
+function useBackdropDismiss(blocked = false) {
+  const startedOnBackdrop = useRef(false);
+  return {
+    onPointerDown(event: PointerEvent<HTMLDialogElement>) {
+      startedOnBackdrop.current = event.isPrimary && event.button === 0 && isBackdrop(event);
+    },
+    onPointerCancel() { startedOnBackdrop.current = false; },
+    onClick(event: MouseEvent<HTMLDialogElement>) {
+      if (!blocked && startedOnBackdrop.current && isBackdrop(event)) event.currentTarget.close();
+      startedOnBackdrop.current = false;
+    },
+  };
+}
 
 function DepartmentField({ departments, value, onChange, invalid }: {
   departments: string[];
@@ -60,7 +80,7 @@ function DepartmentField({ departments, value, onChange, invalid }: {
         <Icon name="chevron" size={16} />
         {visible && <ul className="department-options" id={listId} role="listbox" aria-label="Существующие отделы">
           {matches.map((item, index) => <li key={item} id={`${listId}-${index}`} role="option" aria-selected={index === active}
-            onPointerDown={(event) => event.preventDefault()} onClick={() => choose(item)}>{item}</li>)}
+            onPointerDown={(event) => event.preventDefault()} onClick={() => choose(item)}><DepartmentIcon name={item} />{item}</li>)}
         </ul>}
       </div>
     </div>
@@ -78,6 +98,7 @@ export function EmployeeForm({ departments, onAdded, onSessionEnd }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [invalid, setInvalid] = useState('');
+  const backdrop = useBackdropDismiss(pending);
 
   function clearError() {
     setInvalid('');
@@ -121,7 +142,7 @@ export function EmployeeForm({ departments, onAdded, onSessionEnd }: {
       <button className="button primary add-action" type="button" onClick={() => dialog.current?.showModal()}>
         <Icon name="plus" /> Добавить сотрудника
       </button>
-      <dialog className="sheet employee-create" ref={dialog} aria-labelledby="add-title" onCancel={(event) => {
+      <dialog className="sheet employee-create" ref={dialog} aria-labelledby="add-title" {...backdrop} onCancel={(event) => {
         if (pending) event.preventDefault();
       }} onClose={() => {
         form.current?.reset();
@@ -146,7 +167,7 @@ export function EmployeeForm({ departments, onAdded, onSessionEnd }: {
           </div>
           <footer className="sheet-footer">
             <button type="button" className="button secondary" disabled={pending} onClick={() => dialog.current?.close()}>Отмена</button>
-            <button type="submit" className="button primary" disabled={pending}>{pending ? 'Сохраняем…' : 'Добавить'}</button>
+            <button type="submit" className="button primary" disabled={pending}><Icon name="check" size={17} />{pending ? 'Сохраняем…' : 'Добавить'}</button>
           </footer>
         </form>
       </dialog>
@@ -160,6 +181,7 @@ export function EmployeeProfile({ dialog, employee, onClose }: {
   onClose: () => void;
 }) {
   const [copyState, setCopyState] = useState('');
+  const backdrop = useBackdropDismiss();
 
   async function copyName(name: string) {
     try {
@@ -171,13 +193,13 @@ export function EmployeeProfile({ dialog, employee, onClose }: {
   }
 
   return (
-    <dialog className="sheet" ref={dialog} aria-labelledby="profile-title" onClose={() => {
+    <dialog className="sheet" ref={dialog} aria-labelledby="profile-title" {...backdrop} onClose={() => {
       onClose();
       setCopyState('');
     }}>
       <div className="sheet-layout">
         <header className="sheet-head">
-          <span className="sheet-mark"><Icon name="people" size={24} /></span>
+          <span className="sheet-mark"><Icon name="personCard" size={24} /></span>
           <button className="icon-button" type="button" autoFocus aria-label="Закрыть карточку"
             onClick={() => dialog.current?.close()}><Icon name="close" /></button>
           <h2 id="profile-title">Карточка сотрудника</h2>
@@ -188,8 +210,8 @@ export function EmployeeProfile({ dialog, employee, onClose }: {
             <p className="profile-name">{employee.fullName}</p>
           </div>
           <dl className="profile-fields">
-            <div><dt>Должность</dt><dd>{employee.position}</dd></div>
-            <div><dt>Отдел</dt><dd>{employee.department}</dd></div>
+            <div><dt><Icon name="briefcase" size={15} />Должность</dt><dd>{employee.position}</dd></div>
+            <div><dt><Icon name="departments" size={15} />Отдел</dt><dd><DepartmentBadge name={employee.department} /></dd></div>
           </dl>
           <button type="button" className="button secondary" onClick={() => void copyName(employee.fullName)}>
             <Icon name="copy" size={16} /> Скопировать ФИО
