@@ -31,7 +31,7 @@ export function EmployeeForm({ departments, onAdded, onSessionEnd }: {
 
   return (
     <>
-      <button className="button primary hero-action" type="button" onClick={() => dialog.current?.showModal()}>
+      <button className="button primary add-action" type="button" onClick={() => dialog.current?.showModal()}>
         <span className="icon icon-plus" aria-hidden="true" /> Добавить сотрудника
       </button>
       <dialog className="employee-form" ref={dialog} aria-labelledby="add-title" onCancel={(event) => {

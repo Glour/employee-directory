@@ -83,13 +83,21 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
 
   return (
     <div className="workspace">
-      <aside className="sidebar">
+      <header className="topbar">
         <Brand />
-        <nav className="department-nav" aria-label="Фильтр по отделам">
-          <p className="nav-label">Отделы</p>
-          <button type="button" aria-pressed={!department} onClick={() => selectDepartment('')}>
-            <span className="icon icon-grid" aria-hidden="true" /> <span>Все сотрудники</span><span className="nav-count">{total}</span>
+        <div className="topbar-account">
+          <div className="account"><Avatar name={email} tone={2} /><span title={email}>{email}</span></div>
+          <button type="button" className="button secondary logout" disabled={loggingOut} onClick={onLogout}>
+            <span className="icon icon-exit" aria-hidden="true" /> Выйти
           </button>
+        </div>
+      </header>
+      <aside className="sidebar">
+        <nav className="department-nav" aria-label="Фильтр по отделам">
+          <button type="button" aria-pressed={!department} onClick={() => selectDepartment('')}>
+            <span className="icon icon-user" aria-hidden="true" /> <span>Все сотрудники</span><span className="nav-count">{total}</span>
+          </button>
+          <p className="nav-label">Отделы</p>
           {data.departmentStats.map((item, index) => (
             <button type="button" key={item.department} aria-pressed={department === item.department}
               onClick={() => selectDepartment(item.department)}>
@@ -98,26 +106,24 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
             </button>
           ))}
         </nav>
-        <div className="sidebar-footer">
-          <div className="account"><Avatar name={email} tone={2} /><span title={email}>{email}</span></div>
-          <button type="button" className="button logout" disabled={loggingOut} onClick={onLogout}>
-            <span className="icon icon-exit" aria-hidden="true" /> Выйти
-          </button>
-        </div>
       </aside>
 
       <main className="directory-shell">
         {accountError && <p className="error account-error" role="alert">{accountError}</p>}
-        <section className="directory-hero" aria-labelledby="directory-title">
-          <div className="hero-content">
-            <h1 id="directory-title">Список сотрудников</h1>
-            <dl className="directory-stats">
-              <div><dt>Сотрудники</dt><dd>{haveStats ? total : '–'}</dd></div>
-              <div><dt>Отделы</dt><dd>{haveStats ? data.departments.length : '–'}</dd></div>
-            </dl>
-          </div>
+        <div className="page-heading">
+          <h1>Список сотрудников</h1>
           <EmployeeForm departments={data.departments} onAdded={employeeAdded} onSessionEnd={onSessionEnd} />
-        </section>
+        </div>
+        <dl className="directory-stats">
+          <div className="metric">
+            <dt><span className="metric-icon tone-2" aria-hidden="true"><span className="icon icon-user" /></span>Всего сотрудников</dt>
+            <dd>{haveStats ? total : '–'}</dd>
+          </div>
+          <div className="metric">
+            <dt><span className="metric-icon tone-0" aria-hidden="true"><span className="icon icon-grid" /></span>Отделы</dt>
+            <dd>{haveStats ? data.departments.length : '–'}</dd>
+          </div>
+        </dl>
 
         <section className="directory-panel" aria-label="Справочник сотрудников">
           <div className="filters">
@@ -143,21 +149,20 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
             </div>
           ) : (
             <>
-              <p className="result-count" role="status">{pending ? 'Загружаем…' : `Найдено: ${data.employees.length}`}</p>
               <div className="table-wrap" aria-busy={pending}>
-                <table>
+                <table role="table">
                   <thead><tr><th scope="col">ФИО</th><th scope="col">Должность</th><th scope="col">Отдел</th></tr></thead>
                   <tbody>
                     {data.employees.map((employee) => (
-                      <tr key={employee.id}>
-                        <th scope="row">
+                      <tr key={employee.id} role="row">
+                        <th scope="row" role="rowheader">
                           <button type="button" className="employee-link" aria-haspopup="dialog" onClick={() => openEmployee(employee)}>
                             <Avatar name={employee.fullName} tone={employee.id} /><span>{employee.fullName}</span>
                             <span className="icon icon-chevron" aria-hidden="true" />
                           </button>
                         </th>
-                        <td>{employee.position}</td>
-                        <td><span className="department">{employee.department}</span></td>
+                        <td className="employee-position" role="cell">{employee.position}</td>
+                        <td className="employee-department" role="cell"><span className="department">{employee.department}</span></td>
                       </tr>
                     ))}
                     {!pending && !data.employees.length && <tr className="empty-row"><td colSpan={3}>
@@ -166,6 +171,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
                   </tbody>
                 </table>
               </div>
+              <p className="result-count" role="status">{pending ? 'Загружаем…' : `Найдено: ${data.employees.length}`}</p>
             </>
           )}
         </section>

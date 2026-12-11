@@ -27,15 +27,11 @@ export function AuthForm({ onLogin }: { onLogin: (user: User) => void }) {
 
   return (
     <main className="auth-shell">
-      <div className="auth-cover">
-        <Brand />
-        <div className="auth-cover-title">Список<br />сотрудников</div>
-        <div className="auth-mosaic" aria-hidden="true">{Array.from({ length: 16 }, (_, index) => <span key={index} />)}</div>
-      </div>
+      <Brand />
       <section className="auth-panel" aria-labelledby="auth-title">
         <h1 id="auth-title">{registering ? 'Регистрация' : 'Вход в справочник'}</h1>
         <form className="form-stack" onSubmit={submit}>
-          <label>Email<input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+          <label>Email<input name="email" type="email" placeholder="name@example.com" autoComplete="username" maxLength={254} required /></label>
           <label>
             Пароль
             <input key={String(registering)} name="password" type="password" required minLength={8} maxLength={128}
