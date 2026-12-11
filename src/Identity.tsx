@@ -1,10 +1,7 @@
+import { Icon } from './Icon';
+
 export function Brand() {
-  return (
-    <div className="brand">
-      <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
-      Справочник
-    </div>
-  );
+  return <div className="brand"><span className="brand-mark"><Icon name="people" size={20} /></span>Справочник</div>;
 }
 
 export function Avatar({ name, tone = 0, large = false }: { name: string; tone?: number; large?: boolean }) {

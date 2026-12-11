@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, errorMessage, type Employee } from './api';
 import { EmployeeForm, EmployeeProfile } from './EmployeeDialogs';
 import { Avatar, Brand } from './Identity';
+import { Icon } from './Icon';
 
 type DepartmentStat = { department: string; count: number };
 type DirectoryData = { employees: Employee[]; departments: string[]; departmentStats: DepartmentStat[] };
@@ -15,6 +16,7 @@ type DirectoryProps = {
 
 export function Directory({ email, loggingOut, accountError, onLogout, onSessionEnd }: DirectoryProps) {
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<'list' | 'cards'>('list');
   const [department, setDepartment] = useState('');
   const [data, setData] = useState<DirectoryData>({ employees: [], departments: [], departmentStats: [] });
   const [refresh, setRefresh] = useState(0);
@@ -84,92 +86,102 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
   return (
     <div className="workspace">
       <header className="topbar">
-        <Brand />
-        <div className="topbar-account">
-          <div className="account"><Avatar name={email} tone={2} /><span title={email}>{email}</span></div>
-          <button type="button" className="button secondary logout" disabled={loggingOut} onClick={onLogout}>
-            <span className="icon icon-exit" aria-hidden="true" /> Выйти
-          </button>
+        <div className="topbar-inner">
+          <Brand />
+          <div className="topbar-account">
+            <div className="account"><Avatar name={email} tone={0} /><span title={email}>{email}</span></div>
+            <button type="button" className="button ghost logout" disabled={loggingOut} onClick={onLogout}>
+              <Icon name="logout" size={17} /> Выйти
+            </button>
+          </div>
         </div>
       </header>
-      <aside className="sidebar">
-        <nav className="department-nav" aria-label="Фильтр по отделам">
-          <button type="button" aria-pressed={!department} onClick={() => selectDepartment('')}>
-            <span className="icon icon-user" aria-hidden="true" /> <span>Все сотрудники</span><span className="nav-count">{total}</span>
-          </button>
-          <p className="nav-label">Отделы</p>
-          {data.departmentStats.map((item, index) => (
-            <button type="button" key={item.department} aria-pressed={department === item.department}
-              onClick={() => selectDepartment(item.department)}>
-              <span className={`department-dot tone-${index % 5}`} aria-hidden="true" />
-              <span>{item.department}</span><span className="nav-count">{item.count}</span>
-            </button>
-          ))}
-        </nav>
-      </aside>
 
       <main className="directory-shell">
         {accountError && <p className="error account-error" role="alert">{accountError}</p>}
-        <div className="page-heading">
-          <h1>Список сотрудников</h1>
+        <section className="page-heading" aria-labelledby="page-title">
+          <div>
+            <h1 id="page-title">Список сотрудников</h1>
+            {haveStats && <dl className="directory-stats">
+              <div><dt><Icon name="people" size={16} />Сотрудники</dt><dd>{total}</dd></div>
+              <div><dt><Icon name="grid" size={15} />Отделы</dt><dd>{data.departments.length}</dd></div>
+            </dl>}
+          </div>
           <EmployeeForm departments={data.departments} onAdded={employeeAdded} onSessionEnd={onSessionEnd} />
-        </div>
-        <dl className="directory-stats">
-          <div className="metric">
-            <dt><span className="metric-icon tone-2" aria-hidden="true"><span className="icon icon-user" /></span>Всего сотрудников</dt>
-            <dd>{haveStats ? total : '–'}</dd>
-          </div>
-          <div className="metric">
-            <dt><span className="metric-icon tone-0" aria-hidden="true"><span className="icon icon-grid" /></span>Отделы</dt>
-            <dd>{haveStats ? data.departments.length : '–'}</dd>
-          </div>
-        </dl>
+        </section>
 
         <section className="directory-panel" aria-label="Справочник сотрудников">
           <div className="filters">
             <label className="search-field">
               <span className="visually-hidden">Поиск по ФИО</span>
-              <span className="icon icon-search" aria-hidden="true" />
-              <input ref={search} type="search" value={query} maxLength={120} placeholder="Поиск по ФИО"
+              <Icon name="search" size={18} />
+              <input ref={search} type="search" value={query} maxLength={120} autoComplete="off" placeholder="Поиск по ФИО"
                 aria-keyshortcuts="Control+k Meta+k" onChange={(event) => { setQuery(event.target.value); setNotice(''); }} />
-              {!query && <kbd aria-hidden="true">Ctrl / ⌘ K</kbd>}
+              {!query && <kbd aria-hidden="true">⌘ / Ctrl K</kbd>}
             </label>
-            <label className="mobile-department"><span className="visually-hidden">Отдел</span>
-              <select value={department} onChange={(event) => selectDepartment(event.target.value)}>
-                <option value="">Все отделы</option>
-                {data.departments.map((name) => <option key={name}>{name}</option>)}
-              </select>
-            </label>
-            {filtersActive && <button className="button secondary" type="button" onClick={clearFilters}>Сбросить</button>}
+            <div className="toolbar-actions">
+              {filtersActive && <button className="button ghost" type="button" onClick={clearFilters}>Сбросить</button>}
+              <div className="view-toggle" role="group" aria-label="Вид справочника">
+                <button type="button" aria-label="Список" aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="rows" size={17} /></button>
+                <button type="button" aria-label="Карточки" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><Icon name="grid" size={16} /></button>
+              </div>
+            </div>
           </div>
-          {notice && <p className="notice" role="status">{notice}</p>}
+          <nav className="department-nav" aria-label="Фильтр по отделам">
+            <button type="button" aria-pressed={!department} onClick={() => selectDepartment('')}>
+              Все отделы <span className="filter-count">{total}</span>
+            </button>
+            {data.departmentStats.map((item, index) => (
+              <button type="button" key={item.department} aria-pressed={department === item.department}
+                onClick={() => selectDepartment(item.department)}>
+                <span className={`department-dot tone-${index % 5}`} aria-hidden="true" />
+                {item.department} <span className="filter-count">{item.count}</span>
+              </button>
+            ))}
+          </nav>
+          {notice && <p className="notice" role="status"><Icon name="check" size={16} />{notice}</p>}
           {error ? (
             <div className="list-message" role="alert">
               <p>{error}</p><button className="button secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Повторить</button>
             </div>
           ) : (
             <>
-              <div className="table-wrap" aria-busy={pending}>
-                <table role="table">
-                  <thead><tr><th scope="col">ФИО</th><th scope="col">Должность</th><th scope="col">Отдел</th></tr></thead>
-                  <tbody>
+              <div className="results" aria-busy={pending}>
+                {!pending && !data.employees.length ? (
+                  <div className="list-message">
+                    <span className="empty-mark"><Icon name="search" size={21} /></span>
+                    <strong>Сотрудники не найдены.</strong><p>Попробуйте изменить запрос или выбрать другой отдел.</p>
+                  </div>
+                ) : view === 'list' ? (
+                  <table role="table">
+                    <thead><tr><th scope="col">ФИО</th><th scope="col">Должность</th><th scope="col">Отдел</th></tr></thead>
+                    <tbody>
+                      {data.employees.map((employee) => (
+                        <tr key={employee.id} role="row">
+                          <th scope="row" role="rowheader">
+                            <button type="button" className="employee-link" aria-haspopup="dialog" onClick={() => openEmployee(employee)}>
+                              <Avatar name={employee.fullName} tone={employee.id} /><span>{employee.fullName}</span>
+                              <Icon name="arrow" size={16} />
+                            </button>
+                          </th>
+                          <td className="employee-position" role="cell">{employee.position}</td>
+                          <td className="employee-department" role="cell"><span className="department">{employee.department}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="employee-cards">
                     {data.employees.map((employee) => (
-                      <tr key={employee.id} role="row">
-                        <th scope="row" role="rowheader">
-                          <button type="button" className="employee-link" aria-haspopup="dialog" onClick={() => openEmployee(employee)}>
-                            <Avatar name={employee.fullName} tone={employee.id} /><span>{employee.fullName}</span>
-                            <span className="icon icon-chevron" aria-hidden="true" />
-                          </button>
-                        </th>
-                        <td className="employee-position" role="cell">{employee.position}</td>
-                        <td className="employee-department" role="cell"><span className="department">{employee.department}</span></td>
-                      </tr>
+                      <button type="button" key={employee.id} className="employee-card" aria-haspopup="dialog" onClick={() => openEmployee(employee)}>
+                        <span className="employee-card-head"><Avatar name={employee.fullName} tone={employee.id} large /><Icon name="arrow" size={18} /></span>
+                        <strong>{employee.fullName}</strong>
+                        <span>{employee.position}</span>
+                        <span className="department">{employee.department}</span>
+                      </button>
                     ))}
-                    {!pending && !data.employees.length && <tr className="empty-row"><td colSpan={3}>
-                      <div className="list-message"><strong>Сотрудники не найдены.</strong><p>Попробуйте изменить поиск или сбросить фильтр.</p></div>
-                    </td></tr>}
-                  </tbody>
-                </table>
+                  </div>
+                )}
               </div>
               <p className="result-count" role="status">{pending ? 'Загружаем…' : `Найдено: ${data.employees.length}`}</p>
             </>

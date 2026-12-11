@@ -1,6 +1,71 @@
-import { useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { api, ApiError, errorMessage, type Employee } from './api';
 import { Avatar } from './Identity';
+import { Icon } from './Icon';
+
+function DepartmentField({ departments, value, onChange, invalid }: {
+  departments: string[];
+  value: string;
+  onChange: (value: string) => void;
+  invalid: boolean;
+}) {
+  const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [active, setActive] = useState(-1);
+  const search = value.trim().toLocaleLowerCase('ru');
+  const matches = departments.filter((item) => item.toLocaleLowerCase('ru').includes(search));
+  const visible = expanded && matches.length > 0;
+
+  function closeOptions() {
+    setExpanded(false);
+    setActive(-1);
+  }
+
+  function choose(department: string) {
+    onChange(department);
+    input.current?.focus();
+    closeOptions();
+  }
+
+  function keyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape' && visible) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeOptions();
+    }
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && matches.length) {
+      event.preventDefault();
+      setExpanded(true);
+      if (event.key === 'ArrowDown') setActive((index) => (index + 1) % matches.length);
+      else setActive((index) => index < 0 ? matches.length - 1 : (index - 1 + matches.length) % matches.length);
+    }
+    if (event.key === 'Enter' && visible && matches[active]) {
+      event.preventDefault();
+      choose(matches[active]);
+    }
+  }
+
+  return (
+    <div className="department-field">
+      <label htmlFor="employee-team">Отдел</label>
+      <div className="department-input">
+        <input ref={input} id="employee-team" name="staff-team" value={value} role="combobox"
+          autoComplete="off" placeholder="Выберите или введите отдел" required maxLength={120}
+          aria-autocomplete="list" aria-expanded={visible} aria-controls={visible ? listId : undefined}
+          aria-activedescendant={visible && matches[active] ? `${listId}-${active}` : undefined}
+          aria-invalid={invalid || undefined}
+          onFocus={() => setExpanded(true)} onClick={() => setExpanded(true)} onBlur={closeOptions} onKeyDown={keyDown}
+          onChange={(event) => { onChange(event.target.value); setExpanded(true); setActive(-1); }} />
+        <Icon name="chevron" size={16} />
+        {visible && <ul className="department-options" id={listId} role="listbox" aria-label="Существующие отделы">
+          {matches.map((item, index) => <li key={item} id={`${listId}-${index}`} role="option" aria-selected={index === active}
+            onPointerDown={(event) => event.preventDefault()} onClick={() => choose(item)}>{item}</li>)}
+        </ul>}
+      </div>
+    </div>
+  );
+}
 
 export function EmployeeForm({ departments, onAdded, onSessionEnd }: {
   departments: string[];
@@ -9,16 +74,38 @@ export function EmployeeForm({ departments, onAdded, onSessionEnd }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const [department, setDepartment] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [invalid, setInvalid] = useState('');
+
+  function clearError() {
+    setInvalid('');
+    setError('');
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    setError('');
+    const fullName = String(fields.get('staff-entry') ?? '').trim();
+    const position = String(fields.get('staff-role') ?? '').trim();
+    const required = [
+      ['staff-entry', fullName, 'Введите ФИО сотрудника.'],
+      ['staff-role', position, 'Введите должность.'],
+      ['staff-team', department.trim(), 'Укажите отдел.'],
+    ];
+    const missing = required.find(([, value]) => !value);
+    if (missing) {
+      const [name, , message] = missing;
+      setInvalid(name);
+      setError(message);
+      event.currentTarget.querySelector<HTMLInputElement>(`[name="${name}"]`)?.focus();
+      return;
+    }
+    clearError();
     setPending(true);
     try {
-      await api('/employees', { method: 'POST', body: JSON.stringify(Object.fromEntries(fields)) });
+      await api('/employees', { method: 'POST', body: JSON.stringify({ fullName, position, department }) });
       dialog.current?.close();
       onAdded();
     } catch (error) {
@@ -32,25 +119,35 @@ export function EmployeeForm({ departments, onAdded, onSessionEnd }: {
   return (
     <>
       <button className="button primary add-action" type="button" onClick={() => dialog.current?.showModal()}>
-        <span className="icon icon-plus" aria-hidden="true" /> Добавить сотрудника
+        <Icon name="plus" /> Добавить сотрудника
       </button>
-      <dialog className="employee-form" ref={dialog} aria-labelledby="add-title" onCancel={(event) => {
+      <dialog className="sheet" ref={dialog} aria-labelledby="add-title" onCancel={(event) => {
         if (pending) event.preventDefault();
       }} onClose={() => {
         form.current?.reset();
-        setError('');
+        setDepartment('');
+        clearError();
       }}>
-        <h2 id="add-title">Добавить сотрудника</h2>
-        <form ref={form} className="form-stack" onSubmit={submit}>
-          <label>ФИО<input name="fullName" autoFocus maxLength={120} required /></label>
-          <label>Должность<input name="position" maxLength={120} required /></label>
-          <label>Отдел<input name="department" list="department-options" maxLength={120} required /></label>
-          <datalist id="department-options">{departments.map((name) => <option key={name} value={name} />)}</datalist>
-          {error && <p className="error" role="alert">{error}</p>}
-          <div className="dialog-actions">
+        <form ref={form} id="employee-form" className="sheet-layout" autoComplete="off" noValidate onSubmit={submit}>
+          <header className="sheet-head">
+            <span className="sheet-mark"><Icon name="personAdd" size={24} /></span>
+            <button type="button" autoFocus className="icon-button" aria-label="Закрыть форму" disabled={pending}
+              onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+            <h2 id="add-title">Добавить сотрудника</h2>
+          </header>
+          <div className="sheet-fields">
+            <label>ФИО<input name="staff-entry" autoComplete="off" maxLength={120} required placeholder="Иванов Иван Иванович"
+              aria-invalid={invalid === 'staff-entry' || undefined} onChange={clearError} /></label>
+            <label>Должность<input name="staff-role" autoComplete="off" maxLength={120} required placeholder="Например, системный аналитик"
+              aria-invalid={invalid === 'staff-role' || undefined} onChange={clearError} /></label>
+            <DepartmentField departments={departments} value={department} invalid={invalid === 'staff-team'}
+              onChange={(value) => { setDepartment(value); clearError(); }} />
+            {error && <p className="error form-error" role="alert">{error}</p>}
+          </div>
+          <footer className="sheet-footer">
             <button type="button" className="button secondary" disabled={pending} onClick={() => dialog.current?.close()}>Отмена</button>
             <button type="submit" className="button primary" disabled={pending}>{pending ? 'Сохраняем…' : 'Добавить'}</button>
-          </div>
+          </footer>
         </form>
       </dialog>
     </>
@@ -74,17 +171,18 @@ export function EmployeeProfile({ dialog, employee, onClose }: {
   }
 
   return (
-    <dialog className="employee-profile" ref={dialog} aria-labelledby="profile-title" onClose={() => {
+    <dialog className="sheet" ref={dialog} aria-labelledby="profile-title" onClose={() => {
       onClose();
       setCopyState('');
     }}>
-      <header className="profile-top">
-        <h2 id="profile-title">Карточка сотрудника</h2>
-        <button className="button icon-button" type="button" autoFocus aria-label="Закрыть карточку"
-          onClick={() => dialog.current?.close()}><span className="icon icon-close" aria-hidden="true" /></button>
-      </header>
-      {employee && (
-        <div className="profile-content">
+      <div className="sheet-layout">
+        <header className="sheet-head">
+          <span className="sheet-mark"><Icon name="people" size={24} /></span>
+          <button className="icon-button" type="button" autoFocus aria-label="Закрыть карточку"
+            onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+          <h2 id="profile-title">Карточка сотрудника</h2>
+        </header>
+        {employee && <div className="sheet-fields profile-content">
           <div className="profile-person">
             <Avatar name={employee.fullName} tone={employee.id} large />
             <p className="profile-name">{employee.fullName}</p>
@@ -94,11 +192,11 @@ export function EmployeeProfile({ dialog, employee, onClose }: {
             <div><dt>Отдел</dt><dd>{employee.department}</dd></div>
           </dl>
           <button type="button" className="button secondary" onClick={() => void copyName(employee.fullName)}>
-            <span className="icon icon-copy" aria-hidden="true" /> Скопировать ФИО
+            <Icon name="copy" size={16} /> Скопировать ФИО
           </button>
           <p className="copy-status" role="status">{copyState}</p>
-        </div>
-      )}
+        </div>}
+      </div>
     </dialog>
   );
 }
