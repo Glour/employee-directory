@@ -184,7 +184,7 @@ export function EmployeeProfile({ dialog, employee, onClose }: {
         </header>
         {employee && <div className="sheet-fields profile-content">
           <div className="profile-person">
-            <Avatar name={employee.fullName} tone={employee.id} large />
+            <Avatar name={employee.fullName} large />
             <p className="profile-name">{employee.fullName}</p>
           </div>
           <dl className="profile-fields">

@@ -18,7 +18,9 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'list' | 'cards'>('list');
   const [department, setDepartment] = useState('');
-  const [data, setData] = useState<DirectoryData>({ employees: [], departments: [], departmentStats: [] });
+  const [data, setData] = useState<DirectoryData & { appliedDepartment: string }>({
+    employees: [], departments: [], departmentStats: [], appliedDepartment: '',
+  });
   const [refresh, setRefresh] = useState(0);
   const [pending, setPending] = useState(true);
   const [notice, setNotice] = useState('');
@@ -37,7 +39,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
     const params = new URLSearchParams({ q: query, department });
     api<DirectoryData>(`/employees?${params}`, { signal: controller.signal })
       .then((result) => {
-        if (!controller.signal.aborted) setData(result);
+        if (!controller.signal.aborted) setData({ ...result, appliedDepartment: department });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -89,7 +91,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
         <div className="topbar-inner">
           <Brand />
           <div className="topbar-account">
-            <div className="account"><Avatar name={email} tone={0} /><span title={email}>{email}</span></div>
+            <div className="account"><Avatar name={email} /><span title={email}>{email}</span></div>
             <button type="button" className="button ghost logout" disabled={loggingOut} onClick={onLogout}>
               <Icon name="logout" size={17} /> Выйти
             </button>
@@ -121,7 +123,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
             </label>
             <div className="toolbar-actions">
               {filtersActive && <button className="button ghost" type="button" onClick={clearFilters}>Сбросить</button>}
-              <div className="view-toggle" role="group" aria-label="Вид справочника">
+              <div className="view-toggle" data-view={view} role="group" aria-label="Вид справочника">
                 <button type="button" aria-label="Список" aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="rows" size={17} /></button>
                 <button type="button" aria-label="Карточки" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><Icon name="grid" size={16} /></button>
               </div>
@@ -131,10 +133,9 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
             <button type="button" aria-pressed={!department} onClick={() => selectDepartment('')}>
               Все отделы <span className="filter-count">{total}</span>
             </button>
-            {data.departmentStats.map((item, index) => (
+            {data.departmentStats.map((item) => (
               <button type="button" key={item.department} aria-pressed={department === item.department}
                 onClick={() => selectDepartment(item.department)}>
-                <span className={`department-dot tone-${index % 5}`} aria-hidden="true" />
                 {item.department} <span className="filter-count">{item.count}</span>
               </button>
             ))}
@@ -146,7 +147,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
             </div>
           ) : (
             <>
-              <div className="results" aria-busy={pending}>
+              <div className="results" key={`${view}:${data.appliedDepartment}`} aria-busy={pending}>
                 {!pending && !data.employees.length ? (
                   <div className="list-message">
                     <span className="empty-mark"><Icon name="search" size={21} /></span>
@@ -160,7 +161,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
                         <tr key={employee.id} role="row">
                           <th scope="row" role="rowheader">
                             <button type="button" className="employee-link" aria-haspopup="dialog" onClick={() => openEmployee(employee)}>
-                              <Avatar name={employee.fullName} tone={employee.id} /><span>{employee.fullName}</span>
+                              <Avatar name={employee.fullName} /><span>{employee.fullName}</span>
                               <Icon name="arrow" size={16} />
                             </button>
                           </th>
@@ -174,7 +175,7 @@ export function Directory({ email, loggingOut, accountError, onLogout, onSession
                   <div className="employee-cards">
                     {data.employees.map((employee) => (
                       <button type="button" key={employee.id} className="employee-card" aria-haspopup="dialog" onClick={() => openEmployee(employee)}>
-                        <span className="employee-card-head"><Avatar name={employee.fullName} tone={employee.id} large /><Icon name="arrow" size={18} /></span>
+                        <span className="employee-card-head"><Avatar name={employee.fullName} large /><Icon name="arrow" size={18} /></span>
                         <strong>{employee.fullName}</strong>
                         <span>{employee.position}</span>
                         <span className="department">{employee.department}</span>
