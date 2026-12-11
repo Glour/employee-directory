@@ -43,28 +43,18 @@ function App() {
     }
   }
 
-  return (
-    <>
-      <header className="topbar">
-        <div className="topbar-content">
-          <div className="brand"><span className="brand-mark" aria-hidden="true">▤</span> Справочник</div>
-          {user && <div className="account">
-            <span className="account-email">{user.email}</span>
-            <button type="button" className="button secondary" disabled={loggingOut} onClick={logout}>Выйти</button>
-          </div>}
-        </div>
-      </header>
-      {user && error && <p className="directory-shell error" role="alert">{error}</p>}
-      {loading ? <main className="auth-shell" role="status">Загружаем…</main> : user ? (
-        <Directory onSessionEnd={onSessionEnd} />
-      ) : error ? (
-        <main className="auth-shell"><section className="auth-panel">
-          <p className="error" role="alert">{error}</p>
-          <button type="button" className="button secondary" onClick={() => setRefresh((value) => value + 1)}>Повторить</button>
-        </section></main>
-      ) : <AuthForm onLogin={setUser} />}
-    </>
-  );
+  if (loading) return <main className="auth-shell auth-loading" role="status">Загружаем…</main>;
+  if (user) {
+    return <Directory email={user.email} loggingOut={loggingOut} accountError={error}
+      onLogout={logout} onSessionEnd={onSessionEnd} />;
+  }
+  if (error) {
+    return <main className="auth-shell auth-loading"><section className="auth-panel">
+      <p className="error" role="alert">{error}</p>
+      <button type="button" className="button secondary" onClick={() => setRefresh((value) => value + 1)}>Повторить</button>
+    </section></main>;
+  }
+  return <AuthForm onLogin={setUser} />;
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

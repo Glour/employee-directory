@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, errorMessage, type User } from './api';
+import { Brand } from './Identity';
 
 export function AuthForm({ onLogin }: { onLogin: (user: User) => void }) {
   const [registering, setRegistering] = useState(false);
@@ -26,6 +27,11 @@ export function AuthForm({ onLogin }: { onLogin: (user: User) => void }) {
 
   return (
     <main className="auth-shell">
+      <div className="auth-cover">
+        <Brand />
+        <div className="auth-cover-title">Список<br />сотрудников</div>
+        <div className="auth-mosaic" aria-hidden="true">{Array.from({ length: 16 }, (_, index) => <span key={index} />)}</div>
+      </div>
       <section className="auth-panel" aria-labelledby="auth-title">
         <h1 id="auth-title">{registering ? 'Регистрация' : 'Вход в справочник'}</h1>
         <form className="form-stack" onSubmit={submit}>

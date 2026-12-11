@@ -119,7 +119,10 @@ export function createApp(db: DatabaseSync, clientDirectory?: string) {
     WHERE instr(fold(full_name), ?) > 0 AND (? = '' OR department = ?)
     ORDER BY fold(full_name), id
   `);
-  const listDepartments = db.prepare('SELECT DISTINCT department FROM employees ORDER BY fold(department)');
+  const listDepartments = db.prepare(`
+    SELECT department, COUNT(*) AS count FROM employees
+    GROUP BY department ORDER BY fold(department), department
+  `);
   const insertEmployee = db.prepare('INSERT INTO employees (full_name, position, department) VALUES (?, ?, ?)');
 
   app.get('/api/employees', requireUser, (req, res) => {
@@ -129,9 +132,11 @@ export function createApp(db: DatabaseSync, clientDirectory?: string) {
       res.status(400).json({ error: 'Некорректный запрос поиска. Допустимо до 120 символов.' });
       return;
     }
+    const departmentStats = listDepartments.all();
     res.json({
       employees: listEmployees.all(fold(query), department, department),
-      departments: listDepartments.all().map((row) => row.department),
+      departments: departmentStats.map((row) => row.department),
+      departmentStats,
     });
   });
 

@@ -88,9 +88,11 @@ test('adds validated employees and combines Cyrillic search with a department fi
     assert.equal((await add.json()).employee.position, employee.position);
 
     const filters = new URLSearchParams({ q: 'АЛЕНА', department: 'Поддержка' });
-    const { employees, departments } = await (await request(`/employees?${filters}`, { cookie })).json();
+    const { employees, departments, departmentStats } = await (await request(`/employees?${filters}`, { cookie })).json();
     assert.deepEqual(employees.map((item) => item.fullName), [employee.fullName]);
     assert.ok(departments.includes('Разработка'));
+    assert.deepEqual(departmentStats.find((item) => item.department === 'Поддержка'), { department: 'Поддержка', count: 1 });
+    assert.equal(departmentStats.reduce((total, item) => total + item.count, 0), 6);
     filters.set('department', 'Разработка');
     assert.deepEqual((await (await request(`/employees?${filters}`, { cookie })).json()).employees, []);
     assert.deepEqual((await (await request('/employees?q=%25', { cookie })).json()).employees, []);

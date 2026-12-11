@@ -1,73 +1,32 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, errorMessage, type Employee } from './api';
+import { EmployeeForm, EmployeeProfile } from './EmployeeDialogs';
+import { Avatar, Brand } from './Identity';
 
-type DirectoryData = { employees: Employee[]; departments: string[] };
-
-function EmployeeDialog({ departments, onAdded, onSessionEnd }: {
-  departments: string[];
-  onAdded: () => void;
+type DepartmentStat = { department: string; count: number };
+type DirectoryData = { employees: Employee[]; departments: string[]; departmentStats: DepartmentStat[] };
+type DirectoryProps = {
+  email: string;
+  loggingOut: boolean;
+  accountError: string;
+  onLogout: () => void;
   onSessionEnd: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const form = useRef<HTMLFormElement>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+};
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    setError('');
-    setPending(true);
-    try {
-      await api('/employees', { method: 'POST', body: JSON.stringify(Object.fromEntries(fields)) });
-      dialog.current?.close();
-      onAdded();
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onSessionEnd();
-      else setError(errorMessage(error));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <>
-      <button className="button primary" type="button" onClick={() => dialog.current?.showModal()}>
-        <span aria-hidden="true">＋</span> Добавить сотрудника
-      </button>
-      <dialog ref={dialog} aria-labelledby="add-title" onCancel={(event) => {
-        if (pending) event.preventDefault();
-      }} onClose={() => {
-        form.current?.reset();
-        setError('');
-      }}>
-        <h2 id="add-title">Добавить сотрудника</h2>
-        <form ref={form} className="form-stack" onSubmit={submit}>
-          <label>ФИО<input name="fullName" autoFocus maxLength={120} required /></label>
-          <label>Должность<input name="position" maxLength={120} required /></label>
-          <label>Отдел<input name="department" list="department-options" maxLength={120} required /></label>
-          <datalist id="department-options">{departments.map((name) => <option key={name} value={name} />)}</datalist>
-          {error && <p className="error" role="alert">{error}</p>}
-          <div className="dialog-actions">
-            <button type="button" className="button secondary" disabled={pending} onClick={() => dialog.current?.close()}>
-              Отмена
-            </button>
-            <button type="submit" className="button primary" disabled={pending}>{pending ? 'Сохраняем…' : 'Добавить'}</button>
-          </div>
-        </form>
-      </dialog>
-    </>
-  );
-}
-
-export function Directory({ onSessionEnd }: { onSessionEnd: () => void }) {
+export function Directory({ email, loggingOut, accountError, onLogout, onSessionEnd }: DirectoryProps) {
   const [query, setQuery] = useState('');
   const [department, setDepartment] = useState('');
-  const [data, setData] = useState<DirectoryData>({ employees: [], departments: [] });
+  const [data, setData] = useState<DirectoryData>({ employees: [], departments: [], departmentStats: [] });
   const [refresh, setRefresh] = useState(0);
   const [pending, setPending] = useState(true);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const profile = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const total = data.departmentStats.reduce((sum, item) => sum + item.count, 0);
+  const filtersActive = Boolean(query || department);
+  const haveStats = data.departments.length > 0 || (!pending && !error);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,7 +34,9 @@ export function Directory({ onSessionEnd }: { onSessionEnd: () => void }) {
     setError('');
     const params = new URLSearchParams({ q: query, department });
     api<DirectoryData>(`/employees?${params}`, { signal: controller.signal })
-      .then(setData)
+      .then((result) => {
+        if (!controller.signal.aborted) setData(result);
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) onSessionEnd();
@@ -87,6 +48,16 @@ export function Directory({ onSessionEnd }: { onSessionEnd: () => void }) {
     return () => controller.abort();
   }, [query, department, refresh, onSessionEnd]);
 
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== 'k' || (!event.metaKey && !event.ctrlKey) || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      search.current?.focus();
+    }
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
+
   function employeeAdded() {
     setQuery('');
     setDepartment('');
@@ -94,54 +65,112 @@ export function Directory({ onSessionEnd }: { onSessionEnd: () => void }) {
     setNotice('Сотрудник добавлен.');
   }
 
-  function clearFilters() {
-    setQuery('');
-    setDepartment('');
+  function selectDepartment(value: string) {
+    setDepartment(value);
     setNotice('');
   }
 
+  function clearFilters() {
+    setQuery('');
+    selectDepartment('');
+    search.current?.focus();
+  }
+
+  function openEmployee(employee: Employee) {
+    setSelectedEmployee(employee);
+    profile.current?.showModal();
+  }
+
   return (
-    <main className="directory-shell">
-      <div className="page-heading">
-        <h1>Список сотрудников</h1>
-        <EmployeeDialog departments={data.departments} onAdded={employeeAdded} onSessionEnd={onSessionEnd} />
-      </div>
-      <section className="directory-panel" aria-label="Справочник сотрудников">
-        <div className="filters">
-          <label>Поиск по ФИО<input type="search" value={query} maxLength={120} placeholder="Введите имя или фамилию"
-            onChange={(event) => { setQuery(event.target.value); setNotice(''); }} /></label>
-          <label>Отдел<select value={department} onChange={(event) => { setDepartment(event.target.value); setNotice(''); }}>
-            <option value="">Все отделы</option>
-            {data.departments.map((name) => <option key={name}>{name}</option>)}
-          </select></label>
-          {(query || department) && <button className="button secondary" type="button" onClick={clearFilters}>Сбросить</button>}
+    <div className="workspace">
+      <aside className="sidebar">
+        <Brand />
+        <nav className="department-nav" aria-label="Фильтр по отделам">
+          <p className="nav-label">Отделы</p>
+          <button type="button" aria-pressed={!department} onClick={() => selectDepartment('')}>
+            <span className="icon icon-grid" aria-hidden="true" /> <span>Все сотрудники</span><span className="nav-count">{total}</span>
+          </button>
+          {data.departmentStats.map((item, index) => (
+            <button type="button" key={item.department} aria-pressed={department === item.department}
+              onClick={() => selectDepartment(item.department)}>
+              <span className={`department-dot tone-${index % 5}`} aria-hidden="true" />
+              <span>{item.department}</span><span className="nav-count">{item.count}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          <div className="account"><Avatar name={email} tone={2} /><span title={email}>{email}</span></div>
+          <button type="button" className="button logout" disabled={loggingOut} onClick={onLogout}>
+            <span className="icon icon-exit" aria-hidden="true" /> Выйти
+          </button>
         </div>
-        {notice && <p className="notice" role="status">{notice}</p>}
-        {error ? (
-          <div className="list-message" role="alert">
-            <p>{error}</p><button className="button secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Повторить</button>
+      </aside>
+
+      <main className="directory-shell">
+        {accountError && <p className="error account-error" role="alert">{accountError}</p>}
+        <section className="directory-hero" aria-labelledby="directory-title">
+          <div className="hero-content">
+            <h1 id="directory-title">Список сотрудников</h1>
+            <dl className="directory-stats">
+              <div><dt>Сотрудники</dt><dd>{haveStats ? total : '–'}</dd></div>
+              <div><dt>Отделы</dt><dd>{haveStats ? data.departments.length : '–'}</dd></div>
+            </dl>
           </div>
-        ) : (
-          <div aria-busy={pending}>
-            <p className="result-count" role="status">{pending ? 'Загружаем…' : `Найдено: ${data.employees.length}`}</p>
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th scope="col">ФИО</th><th scope="col">Должность</th><th scope="col">Отдел</th></tr></thead>
-                <tbody>
-                  {data.employees.map((employee) => (
-                    <tr key={employee.id}>
-                      <th scope="row">{employee.fullName}</th>
-                      <td>{employee.position}</td>
-                      <td><span className="department">{employee.department}</span></td>
-                    </tr>
-                  ))}
-                  {!pending && !data.employees.length && <tr><td className="list-message" colSpan={3}>Сотрудники не найдены.</td></tr>}
-                </tbody>
-              </table>
+          <EmployeeForm departments={data.departments} onAdded={employeeAdded} onSessionEnd={onSessionEnd} />
+        </section>
+
+        <section className="directory-panel" aria-label="Справочник сотрудников">
+          <div className="filters">
+            <label className="search-field">
+              <span className="visually-hidden">Поиск по ФИО</span>
+              <span className="icon icon-search" aria-hidden="true" />
+              <input ref={search} type="search" value={query} maxLength={120} placeholder="Поиск по ФИО"
+                aria-keyshortcuts="Control+k Meta+k" onChange={(event) => { setQuery(event.target.value); setNotice(''); }} />
+              {!query && <kbd aria-hidden="true">Ctrl / ⌘ K</kbd>}
+            </label>
+            <label className="mobile-department"><span className="visually-hidden">Отдел</span>
+              <select value={department} onChange={(event) => selectDepartment(event.target.value)}>
+                <option value="">Все отделы</option>
+                {data.departments.map((name) => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+            {filtersActive && <button className="button secondary" type="button" onClick={clearFilters}>Сбросить</button>}
+          </div>
+          {notice && <p className="notice" role="status">{notice}</p>}
+          {error ? (
+            <div className="list-message" role="alert">
+              <p>{error}</p><button className="button secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Повторить</button>
             </div>
-          </div>
-        )}
-      </section>
-    </main>
+          ) : (
+            <>
+              <p className="result-count" role="status">{pending ? 'Загружаем…' : `Найдено: ${data.employees.length}`}</p>
+              <div className="table-wrap" aria-busy={pending}>
+                <table>
+                  <thead><tr><th scope="col">ФИО</th><th scope="col">Должность</th><th scope="col">Отдел</th></tr></thead>
+                  <tbody>
+                    {data.employees.map((employee) => (
+                      <tr key={employee.id}>
+                        <th scope="row">
+                          <button type="button" className="employee-link" aria-haspopup="dialog" onClick={() => openEmployee(employee)}>
+                            <Avatar name={employee.fullName} tone={employee.id} /><span>{employee.fullName}</span>
+                            <span className="icon icon-chevron" aria-hidden="true" />
+                          </button>
+                        </th>
+                        <td>{employee.position}</td>
+                        <td><span className="department">{employee.department}</span></td>
+                      </tr>
+                    ))}
+                    {!pending && !data.employees.length && <tr className="empty-row"><td colSpan={3}>
+                      <div className="list-message"><strong>Сотрудники не найдены.</strong><p>Попробуйте изменить поиск или сбросить фильтр.</p></div>
+                    </td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+      </main>
+      <EmployeeProfile dialog={profile} employee={selectedEmployee} onClose={() => setSelectedEmployee(null)} />
+    </div>
   );
 }
