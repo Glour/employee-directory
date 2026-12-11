@@ -121,7 +121,7 @@ export function EmployeeForm({ departments, onAdded, onSessionEnd }: {
       <button className="button primary add-action" type="button" onClick={() => dialog.current?.showModal()}>
         <Icon name="plus" /> Добавить сотрудника
       </button>
-      <dialog className="sheet" ref={dialog} aria-labelledby="add-title" onCancel={(event) => {
+      <dialog className="sheet employee-create" ref={dialog} aria-labelledby="add-title" onCancel={(event) => {
         if (pending) event.preventDefault();
       }} onClose={() => {
         form.current?.reset();
